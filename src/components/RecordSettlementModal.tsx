@@ -1,12 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Handshake, X, ArrowRight } from "lucide-react";
-import { recordSettlement } from "@/lib/actions";
+import { Handshake, X, ArrowRight, Pencil } from "lucide-react";
+import { recordSettlement, updateSettlement } from "@/lib/actions";
 
 interface Member {
   id: string;
   name: string;
+}
+
+interface EditableSettlement {
+  id: string;
+  fromMemberId: string;
+  toMemberId: string;
+  amount: number;
+  notes?: string | null;
 }
 
 interface Props {
@@ -17,6 +25,8 @@ interface Props {
   initialFromId?: string;
   initialToId?: string;
   initialAmount?: number;
+  /** When provided, the modal edits this existing record instead of creating a new one. */
+  settlement?: EditableSettlement;
   triggerButton?: React.ReactNode;
 }
 
@@ -28,27 +38,38 @@ export function RecordSettlementModal({
   initialFromId,
   initialToId,
   initialAmount,
+  settlement,
   triggerButton,
 }: Props) {
+  const isEdit = Boolean(settlement);
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const [fromMemberId, setFromMemberId] = useState(
-    initialFromId || members[0]?.id || ""
+    settlement?.fromMemberId || initialFromId || members[0]?.id || ""
   );
   const [toMemberId, setToMemberId] = useState(
-    initialToId || (members[1]?.id ?? members[0]?.id) || ""
+    settlement?.toMemberId || initialToId || (members[1]?.id ?? members[0]?.id) || ""
   );
   const [amount, setAmount] = useState(
-    initialAmount ? String(initialAmount) : ""
+    settlement ? String(settlement.amount) : initialAmount ? String(initialAmount) : ""
   );
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(settlement?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
 
   const handleOpen = () => {
-    if (initialFromId) setFromMemberId(initialFromId);
-    if (initialToId) setToMemberId(initialToId);
-    if (initialAmount) setAmount(String(initialAmount));
+    setError(null);
+    if (settlement) {
+      // Always start from the record's current saved values.
+      setFromMemberId(settlement.fromMemberId);
+      setToMemberId(settlement.toMemberId);
+      setAmount(String(settlement.amount));
+      setNotes(settlement.notes ?? "");
+    } else {
+      if (initialFromId) setFromMemberId(initialFromId);
+      if (initialToId) setToMemberId(initialToId);
+      if (initialAmount) setAmount(String(initialAmount));
+    }
     setIsOpen(true);
   };
 
@@ -77,12 +98,24 @@ export function RecordSettlementModal({
 
     startTransition(async () => {
       try {
-        await recordSettlement(formData);
-        setIsOpen(false);
-        setAmount("");
-        setNotes("");
+        if (settlement) {
+          formData.append("settlementId", settlement.id);
+          await updateSettlement(formData);
+          setIsOpen(false);
+        } else {
+          await recordSettlement(formData);
+          setIsOpen(false);
+          setAmount("");
+          setNotes("");
+        }
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Failed to record settlement");
+        setError(
+          err instanceof Error
+            ? err.message
+            : isEdit
+            ? "Failed to update settlement"
+            : "Failed to record settlement"
+        );
       }
     });
   };
@@ -111,14 +144,16 @@ export function RecordSettlementModal({
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-100 bg-emerald-50/50 px-4 py-3 dark:border-zinc-800 dark:bg-emerald-950/30 sm:px-6 sm:py-4">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <Handshake className="w-5 h-5" />
+                  {isEdit ? <Pencil className="w-4 h-4" /> : <Handshake className="w-5 h-5" />}
                 </div>
                 <div>
                   <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">
-                    Record Settlement Payment
+                    {isEdit ? "Edit Settlement Payment" : "Record Settlement Payment"}
                   </h3>
                   <p className="text-xs text-zinc-500">
-                    Mark cash / bKash / bank transfer as settled
+                    {isEdit
+                      ? "Fix who paid, who received, the amount or the note"
+                      : "Mark cash / bKash / bank transfer as settled"}
                   </p>
                 </div>
               </div>
@@ -225,7 +260,7 @@ export function RecordSettlementModal({
                   disabled={isPending}
                   className="w-full cursor-pointer rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-emerald-700 active:scale-95 disabled:opacity-50 sm:w-auto sm:py-2.5"
                 >
-                  {isPending ? "Saving..." : "Confirm Settlement"}
+                  {isPending ? "Saving..." : isEdit ? "Save Changes" : "Confirm Settlement"}
                 </button>
               </div>
             </form>

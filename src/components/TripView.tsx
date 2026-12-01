@@ -6,6 +6,7 @@ import {
   Users,
   Handshake,
   Trash2,
+  Pencil,
   Calendar,
   Clock,
   ArrowRight,
@@ -528,22 +529,48 @@ export function TripView({
                       </div>
                     </div>
 
-                    {!readOnly && <form action={deleteSettlement}>
-                      <input type="hidden" name="settlementId" value={set.id} />
-                      <input type="hidden" name="tripSlug" value={trip.slug} />
-                      <button
-                        type="submit"
-                        onClick={(e) => {
-                          if (!confirm("Delete this settlement record?")) {
-                            e.preventDefault();
+                    {!readOnly && (
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <RecordSettlementModal
+                          tripId={trip.id}
+                          tripSlug={trip.slug}
+                          currency={trip.currency}
+                          members={members}
+                          settlement={{
+                            id: set.id,
+                            fromMemberId: set.fromMember.id,
+                            toMemberId: set.toMember.id,
+                            amount: set.amount,
+                            notes: set.notes,
+                          }}
+                          triggerButton={
+                            <button
+                              type="button"
+                              className="text-zinc-400 hover:text-indigo-500 p-1 rounded-md transition"
+                              title="Edit settlement"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
                           }
-                        }}
-                        className="text-zinc-400 hover:text-rose-500 p-1 rounded-md transition"
-                        title="Delete settlement"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </form>}
+                        />
+                        <form action={deleteSettlement}>
+                          <input type="hidden" name="settlementId" value={set.id} />
+                          <input type="hidden" name="tripSlug" value={trip.slug} />
+                          <button
+                            type="submit"
+                            onClick={(e) => {
+                              if (!confirm("Delete this settlement record?")) {
+                                e.preventDefault();
+                              }
+                            }}
+                            className="text-zinc-400 hover:text-rose-500 p-1 rounded-md transition"
+                            title="Delete settlement"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </form>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

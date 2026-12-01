@@ -214,6 +214,44 @@ export async function recordSettlement(formData: FormData) {
   revalidatePath("/");
 }
 
+export async function updateSettlement(formData: FormData) {
+  await requireAdmin();
+  const settlementId = formData.get("settlementId") as string;
+  const fromMemberId = formData.get("fromMemberId") as string;
+  const toMemberId = formData.get("toMemberId") as string;
+  const amountValue = formData.get("amount");
+  const notes = (formData.get("notes") as string)?.trim() || null;
+
+  if (!settlementId || !fromMemberId || !toMemberId || amountValue === null) {
+    throw new Error("Invalid settlement update");
+  }
+
+  const amount = parseAmount(amountValue);
+  if (fromMemberId === toMemberId) throw new Error("A member cannot pay themselves");
+
+  // Trip is taken from the stored record, never from the client.
+  const settlement = await prisma.settlementRecord.findUnique({
+    where: { id: settlementId },
+    select: { tripId: true, trip: { select: { slug: true } } },
+  });
+  if (!settlement) throw new Error("Settlement not found");
+
+  const validMemberCount = await prisma.member.count({
+    where: { tripId: settlement.tripId, id: { in: [fromMemberId, toMemberId] } },
+  });
+  if (validMemberCount !== 2) {
+    throw new Error("Settlement members must belong to this trip");
+  }
+
+  await prisma.settlementRecord.update({
+    where: { id: settlementId },
+    data: { fromMemberId, toMemberId, amount, notes },
+  });
+
+  revalidatePath(`/trip/${settlement.trip.slug}`);
+  revalidatePath("/");
+}
+
 export async function deleteSettlement(formData: FormData) {
   await requireAdmin();
   const settlementId = formData.get("settlementId") as string;
